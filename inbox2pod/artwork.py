@@ -8,11 +8,12 @@ from email import policy
 from email.parser import BytesParser
 from io import BytesIO
 from pathlib import Path
-from urllib.parse import unquote_to_bytes, urljoin, urlsplit
+from urllib.parse import unquote_to_bytes, urljoin, urlsplit, urlunsplit
 
 import requests
 from bs4 import BeautifulSoup
 from PIL import Image, ImageOps
+from requests.adapters import HTTPAdapter
 
 from inbox2pod.config import Config
 from inbox2pod.storage import durable_write
@@ -30,6 +31,33 @@ def delete_artwork(episode_id: str) -> None:
     artwork_path(episode_id).unlink(missing_ok=True)
 
 
+class PinnedAddressAdapter(HTTPAdapter):
+    """Connect to one already-vetted IP address while keeping the URL's hostname for Host, SNI and TLS checks.
+
+    Without pinning, the address checked by _download and the address connected to come from two separate
+    DNS lookups, and a hostile DNS server can answer the second with a private address (DNS rebinding).
+    """
+
+    def __init__(self, hostname: str, address: str, tls: bool):
+        self.hostname = hostname
+        self.address = address
+        self.tls = tls
+        super().__init__()
+
+    def init_poolmanager(self, *args, **kwargs):
+        if self.tls:
+            kwargs["server_hostname"] = self.hostname
+            kwargs["assert_hostname"] = self.hostname
+        super().init_poolmanager(*args, **kwargs)
+
+    def send(self, request, **kwargs):
+        parts = urlsplit(request.url)
+        host = f"[{self.address}]" if ":" in self.address else self.address
+        request.headers["Host"] = parts.netloc.rsplit("@", 1)[-1]
+        request.url = urlunsplit(parts._replace(netloc=host + (f":{parts.port}" if parts.port else "")))
+        return super().send(request, **kwargs)
+
+
 def _download(url: str) -> bytes:
     """Bound downloads and reject private destinations, including redirects."""
     for _ in range(4):
@@ -39,7 +67,12 @@ def _download(url: str) -> bytes:
         addresses = socket.getaddrinfo(parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80))
         if not addresses or any(not ipaddress.ip_address(address[4][0]).is_global for address in addresses):
             raise ValueError("Image URL must use a public address")
-        with requests.get(url, stream=True, timeout=(3, 5), allow_redirects=False) as response:
+        session = requests.Session()
+        session.mount(
+            f"{parsed.scheme}://",
+            PinnedAddressAdapter(parsed.hostname, addresses[0][4][0], tls=parsed.scheme == "https"),
+        )
+        with session, session.get(url, stream=True, timeout=(3, 5), allow_redirects=False) as response:
             if response.is_redirect:
                 url = urljoin(url, response.headers["Location"])
                 continue

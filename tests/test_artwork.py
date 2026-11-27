@@ -137,3 +137,30 @@ def test_retention_removes_artwork(tmp_storage):
     assert artwork_path(episode.id).is_file()
     age_off_episodes(datetime.now() + timedelta(days=1))
     assert not artwork_path(episode.id).exists()
+
+
+def test_pinned_adapter_connects_to_the_vetted_address_but_keeps_the_hostname():
+    from requests import PreparedRequest
+    from requests.adapters import HTTPAdapter
+
+    from inbox2pod.artwork import PinnedAddressAdapter
+
+    sent = {}
+
+    def capture(self, request, **kwargs):
+        sent["url"], sent["host"] = request.url, request.headers["Host"]
+
+    with patch.object(HTTPAdapter, "send", capture):
+        for address, url, expected_url, expected_host in [
+            ("93.184.215.14", "https://images.example/a.png?x=1", "https://93.184.215.14/a.png?x=1", "images.example"),
+            ("2606:2800::1", "http://images.example:8080/a", "http://[2606:2800::1]:8080/a", "images.example:8080"),
+        ]:
+            request = PreparedRequest()
+            request.prepare(method="GET", url=url)
+            PinnedAddressAdapter("images.example", address, tls=url.startswith("https")).send(request)
+            assert (sent["url"], sent["host"]) == (expected_url, expected_host)
+
+    tls = PinnedAddressAdapter("images.example", "93.184.215.14", tls=True)
+    assert tls.poolmanager.connection_pool_kw["server_hostname"] == "images.example"
+    assert tls.poolmanager.connection_pool_kw["assert_hostname"] == "images.example"
+    assert "server_hostname" not in PinnedAddressAdapter("x", "1.1.1.1", tls=False).poolmanager.connection_pool_kw
