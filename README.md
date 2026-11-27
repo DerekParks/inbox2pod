@@ -192,6 +192,23 @@ Run **one application process and one replica per database/spool**, using
 polls, manual updates, re-extraction, and deletion within that process. Multiple
 worker processes or replicas are not supported by this queue design.
 
+## Per-sender voices and exclude filters
+
+The **Senders** page (linked from the episode list, or *voice / exclude this sender* on any episode)
+holds two kinds of rule. A sender is an address (`news@example.com`), an exact domain
+(`@example.com`), or a domain and its subdomains (`example.com`).
+
+- **Voices.** Give a sender its own Kokoro voice (`bf_emma`, `am_michael`, ...); everyone else
+  gets `TTS_VOICE`. When several rules match, the most specific wins: address, then `@domain`, then
+  the longest domain. The voice is chosen at synthesis time, so a new rule applies to every episode
+  not yet synthesized, and *re-synthesize* applies it to an old one.
+- **Exclude filters.** Skip a sender's mail entirely, or only the mail whose subject contains some
+  text (case-insensitive), e.g. the weekly sponsor roundup from a newsletter you otherwise want.
+  Skipped mail is dropped at ingest, like mail outside `SENDER_ALLOWLIST`.
+
+The same rules are on the API: `GET/PUT/DELETE /senders/voices` and `GET/POST /senders/filters`,
+`DELETE /senders/filters/<id>` (see `/docs`).
+
 ## The feed
 
 `/feed.xml` is plain RSS with the iTunes podcast extension. Only episodes with

@@ -23,6 +23,7 @@ from inbox2pod.pipeline import (
     reconcile_tts_state_on_boot,
     tts_service,
 )
+from inbox2pod.senders import SenderRules
 
 DEFAULT_PER_PAGE = 50
 MAX_PER_PAGE = 500
@@ -60,6 +61,7 @@ else:
     scheduler = None
 
 app = Flask(__name__)
+sender_rules = SenderRules()
 
 
 # ---------------------------------------------------------------------------
@@ -141,6 +143,17 @@ def show_episodes():
         total=total,
         imap_enabled=Config.imap_enabled(),
         smtp_enabled=Config.SMTP_ENABLED,
+    )
+
+
+@app.route("/senders")
+def show_senders():
+    """Per-sender voices and exclude filters."""
+    return render_template(
+        "senders.html",
+        voices=sender_rules.voices(),
+        filters=sender_rules.filters(),
+        default_voice=Config.TTS_VOICE,
     )
 
 
@@ -364,3 +377,79 @@ class Feed(Resource):
     def get(self):
         """Get the feed"""
         return render_feed()
+
+
+# ---------------------------------------------------------------------------
+# Per-sender rules
+# ---------------------------------------------------------------------------
+
+senders_ns = api.namespace("senders", path="/senders", description="Per-sender voices and exclude filters")
+
+voice_model = api.model(
+    "SenderVoice",
+    {
+        "sender": fields.String(required=True, description="news@example.com, @example.com or example.com"),
+        "voice": fields.String(required=True, description="Kokoro voice, e.g. bf_emma"),
+    },
+)
+
+filter_model = api.model(
+    "SenderFilter",
+    {
+        "id": fields.Integer(readonly=True),
+        "sender": fields.String(required=True, description="news@example.com, @example.com or example.com"),
+        "subject_contains": fields.String(description="Only skip mail whose subject contains this; empty = all"),
+    },
+)
+
+
+@senders_ns.route("/voices")
+class SenderVoices(Resource):
+    @senders_ns.marshal_list_with(voice_model)
+    def get(self):
+        """Voice rules, most general first"""
+        return sender_rules.voices()
+
+    @senders_ns.expect(voice_model)
+    @senders_ns.marshal_with(voice_model)
+    def put(self):
+        """Set the voice for a sender pattern (replaces an existing rule for the same pattern)"""
+        body = api.payload or {}
+        try:
+            return sender_rules.set_voice(body.get("sender", ""), body.get("voice", ""))
+        except ValueError as e:
+            senders_ns.abort(400, str(e))
+
+    @senders_ns.param("sender", "The sender pattern to remove")
+    def delete(self):
+        """Remove a voice rule; that sender goes back to the default voice"""
+        try:
+            removed = sender_rules.remove_voice(request.args.get("sender", ""))
+        except ValueError as e:
+            senders_ns.abort(400, str(e))
+        return ("OK", 200) if removed else ("No such rule", 404)
+
+
+@senders_ns.route("/filters")
+class SenderFilters(Resource):
+    @senders_ns.marshal_list_with(filter_model)
+    def get(self):
+        """Exclude filters"""
+        return sender_rules.filters()
+
+    @senders_ns.expect(filter_model)
+    @senders_ns.marshal_with(filter_model, code=201)
+    def post(self):
+        """Skip a sender's mail, or only the mail whose subject contains some text"""
+        body = api.payload or {}
+        try:
+            return sender_rules.add_filter(body.get("sender", ""), body.get("subject_contains")), 201
+        except ValueError as e:
+            senders_ns.abort(400, str(e))
+
+
+@senders_ns.route("/filters/<int:filter_id>")
+class SenderFilterItem(Resource):
+    def delete(self, filter_id):
+        """Remove an exclude filter"""
+        return ("OK", 200) if sender_rules.remove_filter(filter_id) else ("No such filter", 404)

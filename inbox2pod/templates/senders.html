@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>{{ feed_title }} - Senders</title>
+        <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.js"></script>
+        <link
+            href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css"
+            rel="stylesheet"
+        />
+    </head>
+    <body class="bg-gray-100 min-h-screen font-sans" x-data="senders">
+        <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+            <header class="mb-6">
+                <a href="{{ tokenized('/') }}" class="text-sm text-indigo-600 hover:underline"
+                    ><i class="fas fa-arrow-left"></i> all episodes</a
+                >
+                <h1 class="mt-2 text-2xl font-extrabold text-gray-900">Senders</h1>
+                <p class="mt-1 text-sm text-gray-600">
+                    A sender is an address (<code>news@example.com</code>), an exact domain
+                    (<code>@example.com</code>) or a domain with its subdomains (<code>example.com</code>).
+                </p>
+            </header>
+
+            <p x-show="error" x-text="error" class="mb-4 rounded bg-red-100 px-3 py-2 text-sm text-red-800"></p>
+
+            <section class="bg-white rounded-lg shadow p-6 mb-6">
+                <h2 class="text-sm font-semibold uppercase tracking-wide text-gray-500">Voices</h2>
+                <p class="mt-1 mb-4 text-sm text-gray-600">
+                    Everyone else gets the default voice{% if default_voice %} (<code>{{ default_voice }}</code>){% endif %}.
+                    The most specific rule wins. Changes apply to episodes not yet synthesized.
+                </p>
+                <table class="w-full text-sm">
+                    <tbody>
+                        {% for rule in voices %}
+                        <tr class="border-t">
+                            <td class="py-2 break-all">{{ rule.sender }}</td>
+                            <td class="py-2"><code>{{ rule.voice }}</code></td>
+                            <td class="py-2 text-right">
+                                <button
+                                    class="text-red-600 hover:underline"
+                                    @click="send('/senders/voices?sender=' + encodeURIComponent({{ rule.sender|tojson }}), 'DELETE')"
+                                >
+                                    remove
+                                </button>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td class="py-2 text-gray-500">No voice rules yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                <form class="mt-4 flex flex-wrap gap-2" @submit.prevent="send('/senders/voices', 'PUT', voice)">
+                    <input x-model="voice.sender" required placeholder="news@example.com" class="flex-1 rounded border px-2 py-1" />
+                    <input x-model="voice.voice" required placeholder="bf_emma" class="w-32 rounded border px-2 py-1" />
+                    <button class="rounded bg-indigo-600 px-3 py-1 text-white hover:bg-indigo-700">Set voice</button>
+                </form>
+                <p class="mt-2 text-xs text-gray-500">
+                    Kokoro voice names: first letter is the accent (a American, b British), second is f/m, e.g.
+                    <code>af_heart</code>, <code>am_michael</code>, <code>bf_emma</code>, <code>bm_george</code>.
+                </p>
+            </section>
+
+            <section class="bg-white rounded-lg shadow p-6">
+                <h2 class="text-sm font-semibold uppercase tracking-wide text-gray-500">Exclude filters</h2>
+                <p class="mt-1 mb-4 text-sm text-gray-600">
+                    Matching mail is skipped when it arrives. Leave the subject empty to skip everything from that sender.
+                </p>
+                <table class="w-full text-sm">
+                    <tbody>
+                        {% for rule in filters %}
+                        <tr class="border-t">
+                            <td class="py-2 break-all">{{ rule.sender }}</td>
+                            <td class="py-2 text-gray-600">
+                                {% if rule.subject_contains %}subject contains “{{ rule.subject_contains }}”{% else %}all mail{% endif %}
+                            </td>
+                            <td class="py-2 text-right">
+                                <button class="text-red-600 hover:underline" @click="send('/senders/filters/{{ rule.id }}', 'DELETE')">
+                                    remove
+                                </button>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td class="py-2 text-gray-500">No exclude filters yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                <form class="mt-4 flex flex-wrap gap-2" @submit.prevent="send('/senders/filters', 'POST', filter)">
+                    <input x-model="filter.sender" required placeholder="@promo.example.com" class="flex-1 rounded border px-2 py-1" />
+                    <input x-model="filter.subject_contains" placeholder="subject contains (optional)" class="flex-1 rounded border px-2 py-1" />
+                    <button class="rounded bg-indigo-600 px-3 py-1 text-white hover:bg-indigo-700">Add filter</button>
+                </form>
+            </section>
+        </div>
+
+        <script>
+            const TOKEN = "{{ feed_token }}";
+            const withToken = (url) =>
+                TOKEN ? url + (url.includes("?") ? "&" : "?") + "token=" + TOKEN : url;
+
+            document.addEventListener("alpine:init", () => {
+                Alpine.data("senders", () => ({
+                    error: "",
+                    voice: { sender: "", voice: "" },
+                    filter: { sender: "", subject_contains: "" },
+
+                    init() {
+                        const sender = new URLSearchParams(window.location.search).get("sender") || "";
+                        this.voice.sender = sender;
+                        this.filter.sender = sender;
+                    },
+
+                    async send(url, method, body) {
+                        const response = await fetch(withToken(url), {
+                            method,
+                            headers: body ? { "Content-Type": "application/json" } : {},
+                            body: body ? JSON.stringify(body) : undefined,
+                        });
+                        if (!response.ok) {
+                            const detail = await response.json().catch(() => ({}));
+                            this.error = detail.message || "Failed: " + response.status;
+                            return;
+                        }
+                        window.location.reload();
+                    },
+                }));
+            });
+        </script>
+    </body>
+</html>

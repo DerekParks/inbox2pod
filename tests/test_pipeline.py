@@ -509,7 +509,7 @@ def test_overlapping_poll_cycles_submit_only_once(file_database, tmp_storage, mo
     created = process_incoming(make_email())
     started, release, second_started = Event(), Event(), Event()
 
-    def submit(text):
+    def submit(text, voice=None):
         started.set()
         assert release.wait(5)
         return "one-job"
@@ -543,3 +543,44 @@ def test_raw_storage_does_not_overwrite_existing_message(tmp_storage):
     path = store_raw(b"original", "same-id")
     assert store_raw(b"duplicate", "same-id") == path
     assert open(path, "rb").read() == b"original"
+
+
+# --- per-sender rules ---------------------------------------------------------
+
+
+@pytest.fixture
+def pipeline_env(monkeypatch):
+    from inbox2pod.senders import SenderFilter, SenderRules, SenderVoice
+    from inbox2pod.senders import make_session as sender_session
+
+    with sender_session() as session:
+        session.query(SenderVoice).delete()
+        session.query(SenderFilter).delete()
+        session.commit()
+    monkeypatch.setattr(Config, "SENDER_ALLOWLIST", [])
+    monkeypatch.setattr(Config, "TTS_VOICE", "af_heart")
+    return SenderRules()
+
+
+def test_excluded_mail_never_becomes_an_episode(pipeline_env, tmp_storage):
+    from inbox2pod.episodes import EpisodeOps
+    from inbox2pod.pipeline import process_incoming
+
+    pipeline_env.add_filter("news@dailyledger.example", subject_contains="sponsor")
+    assert process_incoming(make_email(subject="A word from our Sponsor")) is None
+    assert process_incoming(make_email(message_id="two@example.com", subject="Bonds")) is not None
+    assert [e.title for e in EpisodeOps().get_all_episodes()] == ["Bonds"]
+
+
+def test_tts_uses_the_senders_voice_else_the_default(pipeline_env, tts, episode):
+    from inbox2pod.episodes import EpisodeOps
+    from inbox2pod.pipeline import submit_tts_request_for_episodes
+
+    tts.post(f"{TTS_ROOT}/tts/synthesize", json={"job_id": "j1"})
+    submit_tts_request_for_episodes([episode])
+    assert tts.last_request.json()["voice"] == "af_heart"
+
+    pipeline_env.set_voice("dailyledger.example", "bm_george")
+    EpisodeOps().clear_tts(episode.id)
+    submit_tts_request_for_episodes([EpisodeOps().get_episode(episode.id)])
+    assert tts.last_request.json()["voice"] == "bm_george"

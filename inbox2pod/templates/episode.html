@@ -25,6 +25,9 @@
                     {{ episode.sender_name or 'unknown sender' }}
                     <span class="text-gray-400">&lt;{{ episode.sender_email }}&gt;</span>
                     &middot; {{ episode.published_at.strftime('%Y-%m-%d %H:%M') }} UTC
+                    {% if episode.sender_email %}
+                    &middot; <a class="text-indigo-600 hover:underline" href="{{ tokenized('/senders?sender=' ~ (episode.sender_email|urlencode)) }}">voice / exclude this sender</a>
+                    {% endif %}
                     {% if episode.recipient %}
                     <span class="text-gray-400">&middot; to {{ episode.recipient }}</span>
                     {% endif %}

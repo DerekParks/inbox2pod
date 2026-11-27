@@ -16,12 +16,14 @@ from inbox2pod.extract import ExtractionResult, extract_email
 from inbox2pod.ingest.base import IncomingEmail
 from inbox2pod.ingest.imap_source import ImapSource
 from inbox2pod.locking import serialized
+from inbox2pod.senders import SenderRules
 from inbox2pod.storage import durable_write
 from inbox2pod.tts_service import TTSService
 from inbox2pod.utils import sha256_hex, utcnow_naive
 
 tts_service = TTSService()
 episode_ops = EpisodeOps()
+sender_rules = SenderRules()
 
 
 def episode_id_for(email: IncomingEmail) -> str:
@@ -68,11 +70,16 @@ def episode_from(email: IncomingEmail, episode_id: str, raw_path: str, extractio
 def process_incoming(email: IncomingEmail) -> Episode | None:
     """Turn one ingested email into an episode.
 
-    Returns the new Episode, or None when the sender is not allowlisted or the
-    email has already been seen.
+    Returns the new Episode, or None when the sender is not allowlisted, an
+    exclude filter skips it, or the email has already been seen.
     """
     if not Config.sender_allowed(email.sender_email):
         print(f"Dropping mail from {email.sender_email or 'unknown sender'}: not in SENDER_ALLOWLIST")
+        return None
+
+    rule = sender_rules.excluded_by(email.sender_email, email.subject, "default")
+    if rule is not None:
+        print(f"Skipping mail from {email.sender_email}: exclude filter {rule.id} ({rule.sender})")
         return None
 
     episode_id = episode_id_for(email)
@@ -165,7 +172,8 @@ def submit_tts_request_for_episodes(episodes: list[Episode]) -> None:
     """Submit the TTS request for the episodes."""
     for episode in episodes:
         try:
-            tts_job_id = tts_service.submit_tts(episode_to_tts_text(episode))
+            voice = sender_rules.voice_for(episode.sender_email, episode.feed)
+            tts_job_id = tts_service.submit_tts(episode_to_tts_text(episode), voice=voice)
         except Exception as e:
             print(f"TTS submit failed for episode {episode.id}: {e}")
             continue
