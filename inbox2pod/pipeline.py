@@ -9,6 +9,7 @@ import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from inbox2pod.artwork import delete_artwork, store_artwork
 from inbox2pod.config import Config
 from inbox2pod.episodes import Episode, EpisodeOps
 from inbox2pod.extract import ExtractionResult, extract_email
@@ -80,6 +81,7 @@ def process_incoming(email: IncomingEmail) -> Episode | None:
 
     raw_path = store_raw(email.raw_bytes, episode_id)
     extraction = extract_email(email.raw_bytes)
+    store_artwork(email.raw_bytes, episode_id)
     episode = episode_from(email, episode_id, raw_path, extraction)
 
     if not extraction.ok:
@@ -121,7 +123,9 @@ def re_extract(episode_id: str) -> ExtractionResult | None:
         return None
 
     with open(episode.raw_path, "rb") as fh:
-        extraction = extract_email(fh.read())
+        raw = fh.read()
+        extraction = extract_email(raw)
+    store_artwork(raw, episode_id)
 
     episode_ops.update_extraction(
         episode_id,
@@ -233,6 +237,8 @@ def age_off_episodes(cutoff: datetime) -> None:
     removed = episode_ops.delete_episodes_published_before(cutoff.replace(tzinfo=None))
     for mp3, raw_path in removed:
         delete_mp3(mp3)
+        if raw_path:
+            delete_artwork(Path(raw_path).stem)
         if raw_path and os.path.exists(raw_path):
             os.remove(raw_path)
     if removed:

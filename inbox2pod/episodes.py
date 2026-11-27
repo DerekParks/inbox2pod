@@ -9,6 +9,7 @@ from sqlalchemy import Boolean, Column, DateTime, String, Text, create_engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import declarative_base, sessionmaker
 
+from inbox2pod.artwork import artwork_path
 from inbox2pod.config import Config
 
 # Database setup
@@ -64,6 +65,12 @@ class Episode(Base):
     extraction_ok = Column(Boolean, default=True, nullable=False)
     tts_job_id = Column(String)
     mp3 = Column(String)
+
+    @property
+    def artwork(self) -> str | None:
+        """Local cover filename, when this episode has an email image."""
+        path = artwork_path(self.id)
+        return path.name if path.is_file() else None
 
 
 

@@ -64,6 +64,13 @@ TTS are identical either way. The database is the queue: a NULL `tts_job_id`
 means "waiting to be synthesized", a NULL `mp3` means "not done yet". Restarting
 mid-synthesis is safe — boot reconcile re-syncs job state with the TTS service.
 
+When an email includes a usable image, inbox2pod saves the first one as compressed
+600 × 600 JPEG episode artwork for the podcast feed and web UI. Embedded images,
+image attachments, and public HTTP(S) image links are supported. Small icons and
+tracking pixels are skipped; failed images fall back to the feed cover. Artwork
+is stored under `RAW_STORAGE_PATH/artwork` and removed with the episode. Use
+*re-extract* to add artwork to an existing episode from its stored email.
+
 ## Install
 
 You need [FlaskTtS](https://github.com/DerekParks/FlaskTtS) running somewhere

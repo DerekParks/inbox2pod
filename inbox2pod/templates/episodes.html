@@ -78,6 +78,9 @@
                             {% for episode in episodes %}
                             <tr class="hover:bg-gray-50">
                                 <td class="px-4 py-3 text-sm text-gray-900">
+                                    {% if episode.artwork %}
+                                    <img src="{{ tokenized('/artwork/' ~ episode.artwork) }}" alt="" width="64" height="64" class="inline-block rounded mr-3" loading="lazy" />
+                                    {% endif %}
                                     <a
                                         class="text-indigo-700 hover:underline"
                                         href="{{ tokenized('/episode/' ~ episode.id) }}"

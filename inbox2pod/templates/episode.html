@@ -17,7 +17,10 @@
                 <a href="{{ tokenized('/') }}" class="text-sm text-indigo-600 hover:underline"
                     ><i class="fas fa-arrow-left"></i> all episodes</a
                 >
-                <h1 class="mt-2 text-2xl font-extrabold text-gray-900">{{ episode.title }}</h1>
+                {% if episode.artwork %}
+                                    <img src="{{ tokenized('/artwork/' ~ episode.artwork) }}" alt="" width="64" height="64" class="inline-block rounded mr-3" loading="lazy" />
+                                    {% endif %}
+                                    <h1 class="mt-2 text-2xl font-extrabold text-gray-900">{{ episode.title }}</h1>
                 <p class="mt-1 text-sm text-gray-600">
                     {{ episode.sender_name or 'unknown sender' }}
                     <span class="text-gray-400">&lt;{{ episode.sender_email }}&gt;</span>

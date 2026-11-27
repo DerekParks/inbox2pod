@@ -10,6 +10,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from flask import Flask, Response, abort, g, render_template, request, send_file, send_from_directory
 from flask_restx import Api, Resource, fields
 
+from inbox2pod.artwork import delete_artwork
 from inbox2pod.config import Config
 from inbox2pod.episodes import EpisodeOps
 from inbox2pod.feed import gen_feed
@@ -215,6 +216,12 @@ def feed_img():
     return send_file(os.path.join(app.root_path, "feed.svg"), mimetype="image/svg+xml")
 
 
+@app.route("/artwork/<filename>")
+@app.route("/<token_prefix>/artwork/<filename>")
+def serve_artwork(filename, token_prefix=None):
+    return send_from_directory(os.path.join(Config.RAW_STORAGE_PATH, "artwork"), filename, mimetype="image/jpeg")
+
+
 @app.route("/audio/<path:filename>")
 def serve_audio(filename):
     return send_from_directory(tts_service.mp3_storage_path, filename)
@@ -257,11 +264,13 @@ episode_model = api.model(
         "extraction_ok": fields.Boolean(description="False when extraction was too thin to synthesize"),
         "tts_job_id": fields.String(description="TTS job id, null when pending"),
         "mp3": fields.String(description="Synthesized audio file"),
+        "artwork": fields.String(description="Episode cover filename, when available"),
     },
 )
 
 
 def _delete_episode_files(episode) -> None:
+    delete_artwork(episode.id)
     delete_mp3(episode.mp3)
     if episode.raw_path and os.path.exists(episode.raw_path):
         os.remove(episode.raw_path)

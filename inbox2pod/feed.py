@@ -87,6 +87,11 @@ def gen_feed(episodes: list[Episode], root_url: str) -> bytes:
             )
             entry.podcast.itunes_author(sanitize_xml_string(author_name))
         entry.enclosure(enclosure, enclosure_length(episode.mp3), "audio/mpeg")
-        entry.podcast.itunes_image(f"{root_url}cover.png")
+        artwork = (
+            f"{root_url}{token_prefix(root_url)}artwork/{episode.artwork}"
+            if episode.artwork
+            else f"{root_url}cover.png"
+        )
+        entry.podcast.itunes_image(artwork)
 
     return fg.rss_str(pretty=True)
