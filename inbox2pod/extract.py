@@ -60,8 +60,15 @@ _STRIP_TAGS = (
     "area",
     "base",
     "template",
-    "blockquote",
 )
+
+# Blockquotes that are quoted reply history rather than quoted content
+_REPLY_QUOTE_CLASS = re.compile(
+    r"gmail_quote|yahoo_quoted|moz-cite|protonmail_quote|apple-mail-quote|ms-outlook|divRplyFwdMsg|reply",
+    re.IGNORECASE,
+)
+_WROTE = re.compile(r"\bwrote:|\bschrieb:|\ba écrit\s*:|-{2,}\s*original message\s*-{2,}", re.IGNORECASE)
+_QUOTE_CHARS = "\"“”'‘’"
 
 # class/id names that mark chrome rather than content
 _NOISE_CLASS = re.compile(
@@ -327,6 +334,37 @@ def _is_styled_button(anchor) -> bool:
     return bool(_BUTTON_STYLE.search(style) or parent.get("bgcolor"))
 
 
+def _is_reply_quote(blockquote) -> bool:
+    """Quoted reply history ("On Tuesday, Priya wrote:"), as opposed to a quote in the content."""
+    if (blockquote.get("type") or "").lower() == "cite":
+        return True
+    for tag in [blockquote, *blockquote.parents]:
+        names = " ".join(tag.get("class") or []) + " " + (tag.get("id") or "") if hasattr(tag, "get") else ""
+        if names.strip() and _REPLY_QUOTE_CLASS.search(names):
+            return True
+    if _WROTE.search(blockquote.get_text(" ", strip=True)[:300]):
+        return True
+    previous = blockquote.find_previous(string=lambda text: text and text.strip())
+    return bool(previous and _WROTE.search(previous.strip()[-120:]))
+
+
+def _quote_blockquote(soup, blockquote) -> None:
+    """Replace a content blockquote with plain paragraphs wrapped in quotation marks.
+
+    The marks survive every extractor, read naturally on their own, and let FlaskTtS read the
+    passage in a quote voice when one is set.
+    """
+    blocks = blockquote.find_all(["p", "li"]) or [blockquote]
+    paragraphs = [" ".join(block.get_text(" ", strip=True).split()).strip(_QUOTE_CHARS + " ") for block in blocks]
+    replacement = soup.new_tag("div")
+    for text in paragraphs:
+        if text:
+            paragraph = soup.new_tag("p")
+            paragraph.string = f"“{text}”"
+            replacement.append(paragraph)
+    blockquote.replace_with(replacement)
+
+
 def clean_email_html(html: str) -> str:
     """Drop the parts of newsletter HTML that are never spoken out loud."""
     soup = _make_soup(html)
@@ -337,6 +375,15 @@ def clean_email_html(html: str) -> str:
     for tag_name in _STRIP_TAGS:
         for tag in soup.find_all(tag_name):
             tag.decompose()
+
+    # Outermost first; a reply quote takes its nested quotes with it
+    for blockquote in soup.find_all("blockquote"):
+        if getattr(blockquote, "decomposed", False) or blockquote.find_parent("blockquote"):
+            continue
+        if _is_reply_quote(blockquote):
+            blockquote.decompose()
+        else:
+            _quote_blockquote(soup, blockquote)
 
     for tag in soup.find_all(style=_HIDDEN_STYLE):
         tag.decompose()

@@ -162,3 +162,17 @@ def test_garbage_bytes_do_not_raise(tmp_path):
 def test_fixture_directory_is_populated():
     assert len(fixture_names()) >= 10
     assert FIXTURES
+
+
+def test_newsletter_blockquote_is_read_as_a_quote():
+    from inbox2pod.extract import html_to_text
+
+    body = " ".join(f"The central bank meeting covered point number {i}." for i in range(12))
+    html = (
+        f"<html><body><article><p>{body}</p>"
+        "<blockquote><p>We are prepared to do whatever it takes to bring inflation down.</p></blockquote>"
+        f"<p>{body}</p></article></body></html>"
+    )
+    text, _ = html_to_text(html)
+    # make_speakable straightens curly quotes; FlaskTtS's detector reads either
+    assert '"We are prepared to do whatever it takes to bring inflation down."' in text

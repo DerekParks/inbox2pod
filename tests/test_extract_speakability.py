@@ -1,5 +1,7 @@
 """Unit tests for each speakability heuristic in extract.py."""
 
+import pytest
+
 from inbox2pod.extract import (
     clean_email_html,
     collapse_whitespace,
@@ -267,10 +269,41 @@ class TestCleanEmailHtml:
         assert "bye" not in cleaned
         assert "story" in cleaned
 
-    def test_removes_quoted_reply(self):
-        cleaned = clean_email_html("<p>New text</p><blockquote>old text</blockquote>")
+    @pytest.mark.parametrize(
+        "reply",
+        [
+            "<blockquote><div>On Feb 9, 2026, Priya wrote:</div><p>old text</p></blockquote>",
+            '<blockquote type="cite"><p>old text</p></blockquote>',
+            '<div class="gmail_quote"><blockquote><p>old text</p></blockquote></div>',
+            '<blockquote class="gmail_quote"><p>old text</p></blockquote>',
+            "<div>On Monday, Sam Lee &lt;sam@example.com&gt; wrote:</div><blockquote><p>old text</p></blockquote>",
+            "<blockquote><p>-----Original Message-----</p><p>old text</p></blockquote>",
+        ],
+    )
+    def test_removes_quoted_reply(self, reply):
+        cleaned = clean_email_html(f"<p>New text</p>{reply}")
         assert "old text" not in cleaned
         assert "New text" in cleaned
+
+    def test_keeps_a_content_blockquote_as_a_quote(self):
+        cleaned = clean_email_html(
+            "<p>The chair put it plainly:</p>"
+            "<blockquote><p>We will raise rates until the job is done.</p>"
+            "<p><em>Not</em> one meeting sooner.</p></blockquote>"
+        )
+        assert "“We will raise rates until the job is done.”" in cleaned
+        assert "“Not one meeting sooner.”" in cleaned
+        assert "<blockquote" not in cleaned
+
+    def test_a_quote_already_in_marks_is_not_double_quoted(self):
+        cleaned = clean_email_html('<blockquote><p>"Markets can stay irrational."</p></blockquote>')
+        assert "“Markets can stay irrational.”" in cleaned
+
+    def test_nested_quotes_inside_a_reply_go_with_it(self):
+        cleaned = clean_email_html(
+            "<p>Thanks!</p><blockquote type='cite'><p>a</p><blockquote><p>older</p></blockquote></blockquote>"
+        )
+        assert "older" not in cleaned
 
 
 class TestHtmlToText:
