@@ -202,6 +202,10 @@ holds two kinds of rule. A sender is an address (`news@example.com`), an exact d
   gets `TTS_VOICE`. When several rules match, the most specific wins: address, then `@domain`, then
   the longest domain. The voice is chosen at synthesis time, so a new rule applies to every episode
   not yet synthesized, and *re-synthesize* applies it to an old one.
+- **Quote voice.** FlaskTtS can read quoted speech in a second voice. Set `TTS_QUOTE_VOICE` for
+  everyone, or give a voice rule its own quote voice. Narration, scare quotes and quoted titles stay
+  in the main voice. Newsletter `<blockquote>`s are kept as quotes; quoted reply history is still
+  dropped.
 - **Exclude filters.** Skip a sender's mail entirely, or only the mail whose subject contains some
   text (case-insensitive), e.g. the weekly sponsor roundup from a newsletter you otherwise want.
   Skipped mail is dropped at ingest, like mail outside `SENDER_ALLOWLIST`.

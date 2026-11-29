@@ -106,7 +106,7 @@ def test_blank_subject_means_whole_sender(rules):
 
 def test_voice_api_roundtrip(rules, app_client):
     assert app_client.put("/senders/voices", json={"sender": "News@Example.com", "voice": "bf_emma"}).status_code == 200
-    assert app_client.get("/senders/voices").json == [{"sender": "news@example.com", "voice": "bf_emma"}]
+    assert app_client.get("/senders/voices").json == [{"sender": "news@example.com", "voice": "bf_emma", "quote_voice": None}]
     bad = app_client.put("/senders/voices", json={"sender": "news@example.com", "voice": "nope"})
     assert bad.status_code == 400 and "voice" in bad.json["message"]
     assert app_client.delete("/senders/voices?sender=news@example.com").status_code == 200
@@ -140,3 +140,23 @@ def test_sender_api_respects_the_feed_token(rules, app_client, monkeypatch):
     assert app_client.get("/senders/voices").status_code == 401
     assert app_client.get("/senders").status_code == 401
     assert app_client.get("/senders/voices?token=s3cret").status_code == 200
+
+
+def test_quote_voice_per_sender_most_specific_wins(rules):
+    rules.set_voice("example.com", "af_heart", quote_voice="bm_george")
+    rules.set_voice("news@example.com", "af_bella")  # no quote voice of its own
+    rules.set_voice("@mail.example.com", "af_heart", quote_voice="BF_Emma")
+    assert rules.quote_voice_for("x@example.com") == "bm_george"
+    assert rules.quote_voice_for("news@example.com") == "bm_george"  # falls through to the domain rule
+    assert rules.quote_voice_for("x@mail.example.com") == "bf_emma"
+    assert rules.quote_voice_for("x@other.example") is None
+    with pytest.raises(ValueError):
+        rules.set_voice("example.com", "af_heart", quote_voice="nope")
+
+
+def test_quote_voice_api(rules, app_client):
+    response = app_client.put(
+        "/senders/voices", json={"sender": "news@example.com", "voice": "af_heart", "quote_voice": "bm_george"}
+    )
+    assert response.status_code == 200
+    assert response.json["quote_voice"] == "bm_george"

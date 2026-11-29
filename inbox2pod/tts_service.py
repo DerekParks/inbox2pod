@@ -42,12 +42,13 @@ class TTSService:
     def request_timeout(self) -> tuple[int, int]:
         return (Config.TTS_CONNECT_TIMEOUT, Config.TTS_READ_TIMEOUT)
 
-    def submit_tts(self, text: str, voice: str | None = None) -> str:
+    def submit_tts(self, text: str, voice: str | None = None, quote_voice: str | None = None) -> str:
         """Submit a TTS request and return the job id.
 
         Args:
             text: The text to be used for TTS
             voice: Voice for this request (a per-sender rule); None uses TTS_VOICE
+            quote_voice: Voice for quoted speech; None uses TTS_QUOTE_VOICE (empty = off)
 
         Returns:
             str: The job id of the TTS request
@@ -57,6 +58,9 @@ class TTSService:
         voice = voice or Config.TTS_VOICE
         if voice:
             opts["voice"] = voice
+        quote_voice = quote_voice or Config.TTS_QUOTE_VOICE
+        if quote_voice:
+            opts["quote_voice"] = quote_voice
 
         response = requests.post(
             self.synthesize_path,

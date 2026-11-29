@@ -154,6 +154,7 @@ def show_senders():
         voices=sender_rules.voices(),
         filters=sender_rules.filters(),
         default_voice=Config.TTS_VOICE,
+        default_quote_voice=Config.TTS_QUOTE_VOICE,
     )
 
 
@@ -390,6 +391,7 @@ voice_model = api.model(
     {
         "sender": fields.String(required=True, description="news@example.com, @example.com or example.com"),
         "voice": fields.String(required=True, description="Kokoro voice, e.g. bf_emma"),
+        "quote_voice": fields.String(description="Optional Kokoro voice for quoted speech, e.g. bm_george"),
     },
 )
 
@@ -416,7 +418,9 @@ class SenderVoices(Resource):
         """Set the voice for a sender pattern (replaces an existing rule for the same pattern)"""
         body = api.payload or {}
         try:
-            return sender_rules.set_voice(body.get("sender", ""), body.get("voice", ""))
+            return sender_rules.set_voice(
+                body.get("sender", ""), body.get("voice", ""), quote_voice=body.get("quote_voice") or None
+            )
         except ValueError as e:
             senders_ns.abort(400, str(e))
 

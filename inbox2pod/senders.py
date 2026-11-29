@@ -36,6 +36,8 @@ class SenderVoice(Base):
     feed = Column(String, nullable=False, default=DEFAULT_FEED, index=True)
     sender = Column(String, nullable=False)
     voice = Column(String, nullable=False)
+    # Voice for quoted speech in this sender's newsletters; NULL = TTS_QUOTE_VOICE
+    quote_voice = Column(String)
 
 
 class SenderFilter(Base):
@@ -100,15 +102,19 @@ class SenderRules:
 
     # --- voices -----------------------------------------------------------
 
-    def set_voice(self, sender: str, voice: str, feed: str = DEFAULT_FEED) -> SenderVoice:
+    def set_voice(
+        self, sender: str, voice: str, feed: str = DEFAULT_FEED, quote_voice: str | None = None
+    ) -> SenderVoice:
         sender, voice = normalize_pattern(sender), normalize_voice(voice)
+        quote_voice = normalize_voice(quote_voice) if quote_voice else None
         with make_session() as session:
             row = session.query(SenderVoice).filter_by(feed=feed, sender=sender).one_or_none()
             if row is None:
-                row = SenderVoice(feed=feed, sender=sender, voice=voice)
+                row = SenderVoice(feed=feed, sender=sender, voice=voice, quote_voice=quote_voice)
                 session.add(row)
             else:
                 row.voice = voice
+                row.quote_voice = quote_voice
             session.commit()
             return row
 
@@ -130,6 +136,13 @@ class SenderRules:
         if not matches:
             return None
         return max(matches, key=lambda row: specificity(row.sender)).voice
+
+    def quote_voice_for(self, sender: str | None, feed: str = DEFAULT_FEED) -> str | None:
+        """The quote voice from the most specific matching rule that sets one; None = the default."""
+        matches = [row for row in self.voices(feed) if row.quote_voice and pattern_matches(row.sender, sender)]
+        if not matches:
+            return None
+        return max(matches, key=lambda row: specificity(row.sender)).quote_voice
 
     # --- exclude filters --------------------------------------------------
 

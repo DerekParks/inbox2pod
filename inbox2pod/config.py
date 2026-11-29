@@ -66,6 +66,8 @@ class Config:
     TTS_ROOT_URL = os.getenv("TTS_ROOT_URL", "http://localhost:5001")
     TTS_MODEL = os.getenv("TTS_MODEL", "kokoro")
     TTS_VOICE = os.getenv("TTS_VOICE", "af_heart")
+    # Kokoro voice for quoted speech (FlaskTtS quote detection); empty reads everything in TTS_VOICE
+    TTS_QUOTE_VOICE = os.getenv("TTS_QUOTE_VOICE", "").strip()
     TTS_CONNECT_TIMEOUT = _int("TTS_CONNECT_TIMEOUT", "5")
     TTS_READ_TIMEOUT = _int("TTS_READ_TIMEOUT", "120")
     TTS_BATCH_SIZE = _int("TTS_BATCH_SIZE", "10")

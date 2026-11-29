@@ -509,7 +509,7 @@ def test_overlapping_poll_cycles_submit_only_once(file_database, tmp_storage, mo
     created = process_incoming(make_email())
     started, release, second_started = Event(), Event(), Event()
 
-    def submit(text, voice=None):
+    def submit(text, voice=None, quote_voice=None):
         started.set()
         assert release.wait(5)
         return "one-job"
@@ -584,3 +584,23 @@ def test_tts_uses_the_senders_voice_else_the_default(pipeline_env, tts, episode)
     EpisodeOps().clear_tts(episode.id)
     submit_tts_request_for_episodes([EpisodeOps().get_episode(episode.id)])
     assert tts.last_request.json()["voice"] == "bm_george"
+
+
+def test_tts_sends_the_quote_voice_from_rules_or_default(pipeline_env, tts, episode, monkeypatch):
+    from inbox2pod.episodes import EpisodeOps
+    from inbox2pod.pipeline import submit_tts_request_for_episodes
+
+    tts.post(f"{TTS_ROOT}/tts/synthesize", json={"job_id": "j1"})
+    monkeypatch.setattr(Config, "TTS_QUOTE_VOICE", "")
+    submit_tts_request_for_episodes([episode])
+    assert "quote_voice" not in tts.last_request.json()
+
+    monkeypatch.setattr(Config, "TTS_QUOTE_VOICE", "am_michael")
+    EpisodeOps().clear_tts(episode.id)
+    submit_tts_request_for_episodes([EpisodeOps().get_episode(episode.id)])
+    assert tts.last_request.json()["quote_voice"] == "am_michael"
+
+    pipeline_env.set_voice("dailyledger.example", "af_heart", quote_voice="bm_george")
+    EpisodeOps().clear_tts(episode.id)
+    submit_tts_request_for_episodes([EpisodeOps().get_episode(episode.id)])
+    assert tts.last_request.json()["quote_voice"] == "bm_george"

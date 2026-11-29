@@ -173,7 +173,8 @@ def submit_tts_request_for_episodes(episodes: list[Episode]) -> None:
     for episode in episodes:
         try:
             voice = sender_rules.voice_for(episode.sender_email, episode.feed)
-            tts_job_id = tts_service.submit_tts(episode_to_tts_text(episode), voice=voice)
+            quote_voice = sender_rules.quote_voice_for(episode.sender_email, episode.feed)
+            tts_job_id = tts_service.submit_tts(episode_to_tts_text(episode), voice=voice, quote_voice=quote_voice)
         except Exception as e:
             print(f"TTS submit failed for episode {episode.id}: {e}")
             continue
