@@ -16,7 +16,7 @@ Rules belong to a feed; self-hosted installs use feed ``default``.
 
 import re
 
-from sqlalchemy import Column, Integer, String, UniqueConstraint
+from sqlalchemy import Column, Integer, String, UniqueConstraint, inspect, text
 
 from inbox2pod.episodes import Base, get_engine
 from inbox2pod.episodes import make_session as _episode_session
@@ -49,10 +49,23 @@ class SenderFilter(Base):
     subject_contains = Column(String)
 
 
+def add_missing_columns(engine) -> None:
+    """Add columns that newer versions introduced to a table an older version created.
+
+    Creating a table with checkfirst leaves an existing one as it is, so a database from before
+    quote voices has no ``quote_voice`` column and every query on the table fails.
+    """
+    existing = {column["name"] for column in inspect(engine).get_columns(SenderVoice.__tablename__)}
+    if "quote_voice" not in existing:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE sender_voices ADD COLUMN quote_voice VARCHAR"))
+
+
 def make_session():
     engine = get_engine()
     for table in (SenderVoice.__table__, SenderFilter.__table__):
         table.create(engine, checkfirst=True)
+    add_missing_columns(engine)
     return _episode_session()
 
 

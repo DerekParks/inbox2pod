@@ -160,3 +160,29 @@ def test_quote_voice_api(rules, app_client):
     )
     assert response.status_code == 200
     assert response.json["quote_voice"] == "bm_george"
+
+
+def test_database_from_before_quote_voices_is_upgraded(tmp_path):
+    """A sender_voices table created before quote voices gains the column, and keeps its rows."""
+    from sqlalchemy import create_engine, inspect, text
+
+    from inbox2pod.senders import add_missing_columns
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'old.db'}", future=True)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "CREATE TABLE sender_voices (id INTEGER PRIMARY KEY, feed VARCHAR NOT NULL, "
+                "sender VARCHAR NOT NULL, voice VARCHAR NOT NULL, UNIQUE (feed, sender))"
+            )
+        )
+        conn.execute(text("INSERT INTO sender_voices (feed, sender, voice) VALUES ('default', 'a.example', 'af_heart')"))
+
+    add_missing_columns(engine)
+    add_missing_columns(engine)  # a second start changes nothing
+
+    assert "quote_voice" in {column["name"] for column in inspect(engine).get_columns("sender_voices")}
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT sender, voice, quote_voice FROM sender_voices")).all() == [
+            ("a.example", "af_heart", None)
+        ]
